@@ -1,0 +1,124 @@
+<section class="space-y-8" aria-labelledby="my-appointments-heading">
+  <!-- Page Header -->
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h1
+        #pageHeading
+        id="my-appointments-heading"
+        tabindex="-1"
+        class="text-2xl font-bold tracking-tight text-slate-900 focus:outline-none sm:text-3xl"
+      >
+        My Appointments
+      </h1>
+      <p class="mt-1 text-sm text-slate-600">
+        View your confirmed dealership service visits or schedule a new appointment.
+      </p>
+    </div>
+
+    <button
+      mat-flat-button
+      color="primary"
+      type="button"
+      class="!rounded-xl !px-5 !py-2.5"
+      data-testid="create-appointment-btn"
+      (click)="onCreateAppointment()"
+    >
+      <mat-icon class="mr-1">add</mat-icon>
+      Create Appointment
+    </button>
+  </div>
+
+  <!-- Error State -->
+  @if (errorMessage()) {
+    <div
+      role="alert"
+      class="flex items-center justify-between gap-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+    >
+      <div class="flex items-center gap-2">
+        <mat-icon class="!h-5 !w-5 !text-[20px] text-red-600">error_outline</mat-icon>
+        <span>{{ errorMessage() }}</span>
+      </div>
+      <button mat-button type="button" (click)="reloadAppointments()">Retry</button>
+    </div>
+  }
+
+  <!-- Loading State -->
+  @if (isLoading()) {
+    <div class="flex flex-col items-center justify-center gap-3 py-16 text-slate-500">
+      <mat-spinner diameter="36" />
+      <span class="text-sm font-medium">Loading your appointments…</span>
+    </div>
+  } @else if (upcomingAppointments().length === 0 && pastAppointments().length === 0) {
+    <!-- Explicit Empty State -->
+    <div
+      data-testid="empty-appointments-state"
+      class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center"
+    >
+      <div
+        class="flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-blue-600"
+      >
+        <mat-icon class="!h-7 !w-7 !text-[28px]">event_available</mat-icon>
+      </div>
+      <h2 class="mt-4 text-lg font-semibold text-slate-900">No appointments scheduled yet</h2>
+      <p class="mt-1.5 max-w-md text-sm text-slate-600">
+        Select your vehicle, pick a compatible service, and reserve a live bay and certified
+        technician slot in minutes.
+      </p>
+      <button
+        mat-flat-button
+        color="primary"
+        type="button"
+        class="mt-6 !rounded-xl !px-6"
+        data-testid="empty-create-appointment-btn"
+        (click)="onCreateAppointment()"
+      >
+        <mat-icon class="mr-1">add</mat-icon>
+        Create Appointment
+      </button>
+    </div>
+  } @else {
+    <!-- Upcoming Appointments -->
+    <div class="space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-500">
+          Upcoming Appointments ({{ upcomingAppointments().length }})
+        </h2>
+      </div>
+
+      @if (upcomingAppointments().length === 0) {
+        <div class="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+          You have no upcoming appointments. Click <strong>Create Appointment</strong> to book
+          your next service.
+        </div>
+      } @else {
+        <div class="flex flex-col gap-4" data-testid="upcoming-appointments-list">
+          @for (apt of upcomingAppointments(); track apt.id) {
+            <app-appointment-card
+              [appointment]="apt"
+              [isPast]="false"
+              [isHighlighted]="highlightedId() === apt.id"
+            />
+          }
+        </div>
+      }
+    </div>
+
+    <!-- Past Appointments (Muted Section) -->
+    @if (pastAppointments().length > 0) {
+      <div class="space-y-4 pt-4 border-t border-slate-200">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400">
+          Past Appointments ({{ pastAppointments().length }})
+        </h2>
+        <div class="flex flex-col gap-4" data-testid="past-appointments-list">
+          @for (apt of pastAppointments(); track apt.id) {
+            <app-appointment-card
+              [appointment]="apt"
+              [isPast]="true"
+              [isHighlighted]="false"
+            />
+          }
+        </div>
+      </div>
+    }
+  }
+</section>

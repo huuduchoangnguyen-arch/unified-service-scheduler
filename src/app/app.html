@@ -1,0 +1,117 @@
+<div class="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+  <!-- Accessible live status region for cascade resets and 409 conflicts -->
+  <div class="sr-only" aria-live="polite" aria-atomic="true">
+    {{ bookingStore.liveAnnouncement() }}
+  </div>
+
+  <!-- Top Navigation Shell -->
+  <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
+    <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+      <!-- Brand -->
+      <a
+        routerLink="/"
+        class="flex items-center gap-2.5 text-slate-900 no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+      >
+        <span
+          class="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs"
+        >
+          <mat-icon class="!h-5 !w-5 !text-[20px]">event_note</mat-icon>
+        </span>
+        <div class="leading-tight">
+          <div class="text-sm font-bold tracking-tight text-slate-900 sm:text-base">
+            Unified Service Scheduler
+          </div>
+          <div class="hidden text-[11px] font-medium text-slate-500 sm:block">
+            Dealership Vehicle Service Booking
+          </div>
+        </div>
+      </a>
+
+      <!-- Right Nav & Demo Customer Switcher -->
+      <div class="flex items-center gap-3 sm:gap-5">
+        <a
+          routerLink="/"
+          routerLinkActive="text-blue-700 bg-blue-50"
+          [routerLinkActiveOptions]="{ exact: true }"
+          class="hidden rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 sm:inline-flex"
+        >
+          My Appointments
+        </a>
+
+        @if (demoCustomers().length > 0) {
+          <label class="flex items-center gap-2 text-xs font-medium text-slate-500">
+            <span class="hidden sm:inline">Demo User:</span>
+            <select
+              aria-label="Switch demo customer"
+              data-testid="demo-customer-select"
+              class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs transition-colors hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:outline-none sm:text-sm"
+              [value]="catalogs.activeCustomerId() ?? ''"
+              (change)="onDemoCustomerChange($event)"
+            >
+              @for (customer of demoCustomers(); track customer.id) {
+                <option [value]="customer.id" [selected]="customer.id === catalogs.activeCustomerId()">
+                  {{ customer.fullName }}
+                </option>
+              }
+            </select>
+          </label>
+        }
+      </div>
+    </div>
+
+    <!-- 3-Step Booking Wizard Progress Bar -->
+    @if (isInWizard()) {
+      <nav
+        aria-label="Booking progress"
+        class="border-t border-slate-100 bg-slate-50/80"
+      >
+        <ol class="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
+          @for (step of wizardSteps; track step.number) {
+            @let isCurrent = activeWizardStep() === step.number;
+            @let isCompleted = activeWizardStep() > step.number;
+            <li class="flex flex-1 items-center gap-2">
+              @if (isCompleted) {
+                <a
+                  [routerLink]="step.route"
+                  class="flex items-center gap-2 text-xs font-semibold text-emerald-700 no-underline hover:underline sm:text-sm"
+                >
+                  <span
+                    class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white"
+                  >
+                    <mat-icon class="!h-4 !w-4 !text-[16px]">check</mat-icon>
+                  </span>
+                  <span class="truncate">{{ step.label }}</span>
+                </a>
+              } @else {
+                <div
+                  class="flex items-center gap-2 text-xs sm:text-sm"
+                  [class.font-semibold]="isCurrent"
+                  [class.text-blue-700]="isCurrent"
+                  [class.font-medium]="!isCurrent"
+                  [class.text-slate-400]="!isCurrent"
+                  [attr.aria-current]="isCurrent ? 'step' : null"
+                >
+                  <span
+                    class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                    [class.bg-blue-600]="isCurrent"
+                    [class.text-white]="isCurrent"
+                    [class.bg-slate-200]="!isCurrent"
+                    [class.text-slate-500]="!isCurrent"
+                  >
+                    {{ step.number }}
+                  </span>
+                  <span class="truncate">{{ step.label }}</span>
+                </div>
+              }
+            </li>
+          }
+        </ol>
+      </nav>
+    }
+  </header>
+
+  <!-- Main Content -->
+  <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
+    <router-outlet />
+  </main>
+</div>

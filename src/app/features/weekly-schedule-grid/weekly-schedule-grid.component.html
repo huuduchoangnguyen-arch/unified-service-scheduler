@@ -1,0 +1,350 @@
+<div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+  <!-- Calendar Toolbar -->
+  <div
+    class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/70 px-4 py-3 sm:px-5"
+  >
+    <div class="flex flex-wrap items-center gap-2">
+      <button
+        mat-stroked-button
+        type="button"
+        class="!h-9 !min-w-9 !rounded-lg !px-2.5"
+        aria-label="Previous week"
+        data-testid="week-prev-btn"
+        (click)="onShiftWeek(-1)"
+      >
+        <mat-icon class="!m-0">chevron_left</mat-icon>
+      </button>
+
+      <button
+        mat-stroked-button
+        type="button"
+        class="!h-9 !rounded-lg !px-3 !text-xs !font-semibold"
+        data-testid="week-today-btn"
+        (click)="onJumpToday()"
+      >
+        Today
+      </button>
+
+      <button
+        mat-stroked-button
+        type="button"
+        class="!h-9 !min-w-9 !rounded-lg !px-2.5"
+        aria-label="Next week"
+        data-testid="week-next-btn"
+        (click)="onShiftWeek(1)"
+      >
+        <mat-icon class="!m-0">chevron_right</mat-icon>
+      </button>
+
+      <!-- Optional Week Jump Datepicker -->
+      <div class="relative inline-flex items-center">
+        <input
+          class="sr-only"
+          [matDatepicker]="weekJumpPicker"
+          aria-label="Jump to date"
+          (dateChange)="onDateJump($event)"
+        />
+        <button
+          mat-stroked-button
+          type="button"
+          class="!h-9 !rounded-lg !px-2.5 !text-xs"
+          matTooltip="Jump to another week"
+          (click)="weekJumpPicker.open()"
+        >
+          <mat-icon class="!mr-1 !h-4 !w-4 !text-[16px]">date_range</mat-icon>
+          Jump
+        </button>
+        <mat-datepicker #weekJumpPicker />
+      </div>
+
+      <span class="ml-1 text-sm font-bold text-slate-900" data-testid="week-range-label">
+        {{ weekRangeLabel() }}
+      </span>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+      <span class="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 ring-1 ring-slate-200">
+        <mat-icon class="!h-3.5 !w-3.5 !text-[14px] text-slate-400">schedule</mat-icon>
+        {{ availability().timezone }}
+      </span>
+      <span class="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 ring-1 ring-slate-200">
+        {{ availability().serviceDurationMinutes }}m service +
+        {{ availability().turnaroundBufferMinutes }}m buffer
+      </span>
+    </div>
+  </div>
+
+  <!-- Legend Bar (WCAG 2.1 AA: paired colors + labels/icons) -->
+  <div
+    class="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-slate-100 bg-white px-4 py-2 text-[11px] font-medium text-slate-600 sm:px-5"
+  >
+    <span class="inline-flex items-center gap-1.5">
+      <span class="h-3 w-3 rounded border border-emerald-400 bg-emerald-50"></span>
+      Open Start Slot
+    </span>
+    <span class="inline-flex items-center gap-1.5">
+      <span class="h-3 w-3 rounded bg-blue-600"></span>
+      Selected Window
+    </span>
+    <span class="inline-flex items-center gap-1.5">
+      <span class="h-3 w-3 rounded border border-indigo-400 bg-indigo-100"></span>
+      Your Booking
+    </span>
+    <span class="inline-flex items-center gap-1.5">
+      <span class="h-3 w-3 rounded border border-amber-400 bg-amber-100"></span>
+      Bay Stall Occupied ({{ availability().maxConcurrentVehicles }} max)
+    </span>
+    <span class="inline-flex items-center gap-1.5">
+      <span class="h-3 w-3 rounded border border-rose-300 bg-rose-100"></span>
+      Technician Unavailable
+    </span>
+    <span class="inline-flex items-center gap-1.5">
+      <span class="h-3 w-3 rounded border border-slate-200 bg-slate-100"></span>
+      Closed / Past
+    </span>
+  </div>
+
+  <!-- Non-blocking loading bar -->
+  <div class="h-1 bg-transparent">
+    @if (isLoading()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+  </div>
+
+  <!-- Horizontal Scroll Wrapper for Mobile -->
+  <div class="overflow-x-auto">
+    <div class="min-w-[760px]">
+      <!-- Day Column Headers -->
+      <div class="grid grid-cols-[72px_repeat(7,1fr)] border-b border-slate-200 bg-slate-50/50">
+        <div class="flex items-center justify-center px-2 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          Time
+        </div>
+
+        @for (col of dayColumns(); track col.day.date) {
+          <div
+            class="border-l border-slate-200 px-2 py-2.5 text-center"
+            [class.bg-blue-50/60]="col.isToday"
+            [attr.data-testid]="'grid-day-header-' + col.day.date"
+          >
+            <div
+              class="text-xs font-bold"
+              [class.text-blue-700]="col.isToday"
+              [class.text-slate-800]="!col.isToday"
+            >
+              {{ col.shortLabel }}
+            </div>
+
+            @if (col.day.unavailableReason === 'PAST_DATE') {
+              <span class="mt-0.5 inline-block rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                Past
+              </span>
+            } @else if (col.day.unavailableReason === 'BAY_CLOSED') {
+              <span class="mt-0.5 inline-block rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                Bay Closed
+              </span>
+            } @else if (col.day.unavailableReason === 'NO_SLOTS_AVAILABLE') {
+              <span class="mt-0.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                No Slots
+              </span>
+            } @else {
+              <span class="mt-0.5 inline-block text-[10px] font-medium text-emerald-700">
+                {{ col.day.slots.length }} open
+              </span>
+            }
+          </div>
+        }
+      </div>
+
+      <!-- Weekly Time Grid Body -->
+      <div
+        class="grid grid-cols-[72px_repeat(7,1fr)]"
+        [style.height.px]="gridHeightPx()"
+        role="grid"
+        aria-label="7-day weekly availability schedule"
+      >
+        <!-- Left Time Axis -->
+        <div class="relative bg-slate-50/30">
+          @for (row of rowLabels(); track row.minute) {
+            <div
+              class="flex items-start justify-end border-b border-slate-100 pr-2.5 pt-1 text-[11px] font-medium text-slate-500"
+              [style.height.px]="rowHeightPx"
+            >
+              {{ row.label }}
+            </div>
+          }
+        </div>
+
+        <!-- 7 Day Columns -->
+        @for (col of dayColumns(); track col.day.date) {
+          <div
+            class="relative border-l border-slate-200"
+            [attr.data-testid]="'grid-day-col-' + col.day.date"
+          >
+            <!-- Base Row Cells -->
+            @for (row of rowLabels(); track row.minute) {
+              @let slot = col.slotsByTime.get(row.label);
+              @let isClosedOrPast =
+                col.day.unavailableReason === 'PAST_DATE' ||
+                col.day.unavailableReason === 'BAY_CLOSED' ||
+                col.openMinutes === null ||
+                col.closeMinutes === null ||
+                row.minute < col.openMinutes ||
+                row.minute >= col.closeMinutes;
+
+              @if (slot) {
+                @let isSelectedCell =
+                  selectedLocalDate() === col.day.date &&
+                  selectedSlot()?.startTime === slot.startTime;
+                <button
+                  type="button"
+                  class="group relative flex w-full items-center justify-between border-b border-slate-100 px-1.5 text-left text-[11px] transition-colors focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-blue-600"
+                  [style.height.px]="rowHeightPx"
+                  [class.bg-emerald-50/40]="!isSelectedCell"
+                  [class.hover:bg-blue-50]="!isSelectedCell"
+                  [class.bg-blue-100]="isSelectedCell"
+                  [attr.aria-pressed]="isSelectedCell"
+                  [attr.aria-label]="col.slotAriaLabels.get(row.label)"
+                  [attr.data-testid]="'slot-' + col.day.date + '-' + slot.localStartTime"
+                  (mouseenter)="onHoverSlot(col.day.date, slot)"
+                  (mouseleave)="onLeaveSlot()"
+                  (focus)="onHoverSlot(col.day.date, slot)"
+                  (blur)="onLeaveSlot()"
+                  (click)="onSelectSlot(col.day.date, slot)"
+                >
+                  <span
+                    class="font-medium text-emerald-800 group-hover:text-blue-700"
+                  >
+                    {{ slot.localStartTime }}
+                  </span>
+
+                  @if (slot.remainingBayCapacity < availability().maxConcurrentVehicles) {
+                    <span
+                      class="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-semibold text-amber-800"
+                    >
+                      {{ slot.remainingBayCapacity }}/{{ availability().maxConcurrentVehicles }}
+                    </span>
+                  }
+                </button>
+              } @else {
+                <div
+                  class="flex w-full items-center justify-center border-b border-slate-100 text-[10px]"
+                  [style.height.px]="rowHeightPx"
+                  [class.bg-slate-100/80]="isClosedOrPast"
+                  [class.text-slate-400]="isClosedOrPast"
+                  [class.bg-slate-50/40]="!isClosedOrPast"
+                  aria-disabled="true"
+                ></div>
+              }
+            }
+
+            <!-- Anonymized Occupancy Events Overlay -->
+            @for (item of col.positionedEvents; track item.event.id) {
+              @let widthPct = 100 / item.laneCount;
+              @let leftPct = item.laneIndex * widthPct;
+              @let isBayPartial = !item.event.isOwnBooking && item.event.scope === 'SERVICE_BAY';
+              <div
+                class="pointer-events-none absolute z-10 px-0.5"
+                [style.top.px]="item.topPx"
+                [style.left.%]="isBayPartial && item.laneCount === 1 ? 45 : leftPct"
+                [style.width.%]="isBayPartial && item.laneCount === 1 ? 55 : widthPct"
+                [attr.data-testid]="'event-' + item.event.id"
+              >
+                <!-- Main Appointment Block -->
+                <div
+                  class="overflow-hidden rounded-md border px-1.5 py-1 text-[10px] leading-tight shadow-2xs"
+                  [style.height.px]="Math.max(item.serviceHeightPx - 2, 18)"
+                  [class.border-indigo-300]="item.event.isOwnBooking"
+                  [class.bg-indigo-100/95]="item.event.isOwnBooking"
+                  [class.text-indigo-900]="item.event.isOwnBooking"
+                  [class.border-amber-300]="isBayPartial"
+                  [class.bg-amber-100/90]="isBayPartial"
+                  [class.text-amber-900]="isBayPartial"
+                  [class.border-rose-300]="!item.event.isOwnBooking && !isBayPartial"
+                  [class.bg-rose-100/95]="!item.event.isOwnBooking && !isBayPartial"
+                  [class.text-rose-900]="!item.event.isOwnBooking && !isBayPartial"
+                >
+                  <div class="truncate font-bold">{{ item.event.label }}</div>
+                  <div class="truncate text-[9px] opacity-80">
+                    {{ item.event.localStartTime }}–{{ item.event.localEndTime }}
+                  </div>
+                </div>
+
+                <!-- Turnaround Buffer Tail -->
+                @if (item.bufferHeightPx > 0) {
+                  <div
+                    class="mt-0.5 rounded-b-sm border border-dashed px-1 text-[8px] font-medium opacity-75"
+                    [style.height.px]="Math.max(item.bufferHeightPx - 2, 8)"
+                    [class.border-indigo-300]="item.event.isOwnBooking"
+                    [class.bg-indigo-50]="item.event.isOwnBooking"
+                    [class.border-amber-300]="isBayPartial"
+                    [class.bg-amber-50]="isBayPartial"
+                    [class.border-rose-300]="!item.event.isOwnBooking && !isBayPartial"
+                    [class.bg-rose-50]="!item.event.isOwnBooking && !isBayPartial"
+                  ></div>
+                }
+              </div>
+            }
+
+            <!-- Hover Preview Overlay (zero API calls) -->
+            @if (hoveredBlock(); as preview) {
+              @if (preview.localDate === col.day.date) {
+                <div
+                  class="pointer-events-none absolute inset-x-0.5 z-20"
+                  [style.top.px]="preview.topPx"
+                  data-testid="slot-hover-preview"
+                >
+                  <div
+                    class="rounded-md border-2 border-dashed border-blue-500 bg-blue-500/15 px-1.5 py-1 text-[10px] font-semibold text-blue-900"
+                    [style.height.px]="Math.max(preview.serviceHeightPx - 2, 20)"
+                  >
+                    <div>Preview: {{ preview.slot.localStartTime }}–{{ preview.slot.localEndTime }}</div>
+                  </div>
+                  @if (preview.bufferHeightPx > 0) {
+                    <div
+                      class="mt-0.5 rounded-b-md border border-dashed border-blue-400 bg-blue-200/35 px-1 text-[9px] font-medium text-blue-800"
+                      [style.height.px]="Math.max(preview.bufferHeightPx - 2, 12)"
+                    >
+                      +{{ availability().turnaroundBufferMinutes }}m buffer
+                    </div>
+                  }
+                </div>
+              }
+            }
+
+            <!-- Locked Selected Slot Overlay -->
+            @if (selectedBlock(); as locked) {
+              @if (locked.localDate === col.day.date) {
+                <div
+                  class="pointer-events-none absolute inset-x-0.5 z-30"
+                  [style.top.px]="locked.topPx"
+                  data-testid="slot-selected-overlay"
+                >
+                  <div
+                    class="rounded-md border border-blue-700 bg-blue-600 px-1.5 py-1 text-[10px] leading-tight text-white shadow-sm"
+                    [style.height.px]="Math.max(locked.serviceHeightPx - 2, 22)"
+                  >
+                    <div class="flex items-center gap-1 font-bold">
+                      <mat-icon class="!h-3 !w-3 !text-[12px]">check_circle</mat-icon>
+                      Selected
+                    </div>
+                    <div class="text-[9px] text-blue-100">
+                      {{ locked.slot.localStartTime }}–{{ locked.slot.localEndTime }}
+                    </div>
+                  </div>
+                  @if (locked.bufferHeightPx > 0) {
+                    <div
+                      class="mt-0.5 rounded-b-md border border-dashed border-blue-500 bg-blue-100/90 px-1 text-[9px] font-semibold text-blue-800"
+                      [style.height.px]="Math.max(locked.bufferHeightPx - 2, 12)"
+                    >
+                      +{{ availability().turnaroundBufferMinutes }}m turnover
+                    </div>
+                  }
+                </div>
+              }
+            }
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+</div>
