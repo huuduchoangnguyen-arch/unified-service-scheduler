@@ -1,6 +1,6 @@
 # System Design Document: Unified Service Scheduler (Scenario A)
 
-**Author:** [Your Name]
+**Author:** Duc Hoang Nguyen Huu
 
 **Date:** 2026-12-20
 
