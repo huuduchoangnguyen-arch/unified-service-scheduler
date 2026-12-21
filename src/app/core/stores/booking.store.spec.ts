@@ -1,5 +1,6 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { http, HttpResponse } from 'msw';
 import { firstValueFrom } from 'rxjs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { TelemetryEvent, TelemetrySink } from '../../contracts/observability';
@@ -228,5 +229,120 @@ describe('ReferenceCatalogStore & BookingStore (Section 4.3 Matrix + MSW v2)', (
       expect(booking.consumePendingAvailabilityCorrelationId()).toBe(conflictOutcome.correlationId);
       expect(booking.consumePendingAvailabilityCorrelationId()).toBeUndefined();
     }
+  });
+
+  it('handles week navigation slot clearing, slot-change Idempotency-Key regeneration, 500 error retry safety, and UX telemetry metrics', async () => {
+    await catalogs.ensureCustomersLoaded();
+    const vehicles = await firstValueFrom(api.getCustomerVehicles('cust_001'));
+    const evVehicle = vehicles.find((v) => v.id === 'veh_ev_101')!;
+    const iceVehicle = vehicles.find((v) => v.id === 'veh_ice_102')!;
+    const hvService = (await firstValueFrom(api.getServiceTypes('vt_ev'))).find(
+      (s) => s.id === 'svc_hv_battery_check',
+    )!;
+    const londonWest = (await firstValueFrom(api.searchDealerships('West London')))[0];
+    const evNorth = (
+      await firstValueFrom(
+        api.getDealershipServiceBays(londonWest.id, { serviceTypeId: hvService.id }),
+      )
+    ).find((b) => b.id === 'bay_ev_north')!;
+    const sarah = (
+      await firstValueFrom(api.getServiceBayTechnicians(evNorth.id, hvService.id))
+    ).find((t) => t.id === 'tech_sarah_04')!;
+
+    booking.startNewBooking();
+    booking.selectVehicle(evVehicle);
+    booking.selectServiceType(hvService);
+    booking.selectDealership(londonWest, { isAutoPrefill: true });
+    booking.selectServiceBay(evNorth);
+    booking.selectTechnician(sarah);
+
+    // 1. Selecting a slot and changing to another slot regenerates Idempotency-Key with 0 HTTP calls
+    booking.setActiveWeekFrom('2026-12-21');
+    booking.selectSlot(
+      {
+        startTime: '2026-12-21T09:00:00.000Z',
+        endTime: '2026-12-21T10:00:00.000Z',
+        localStartTime: '09:00',
+        localEndTime: '10:00',
+        remainingBayCapacity: 1,
+      },
+      '2026-12-21',
+    );
+    const keyAfterSlot1 = booking.idempotencyKey();
+    const httpCountBefore = telemetry.filter(
+      (e) => e.kind === 'log' && e.event === 'HTTP_REQUEST_COMPLETED',
+    ).length;
+
+    booking.selectSlot(
+      {
+        startTime: '2026-12-21T12:30:00.000Z',
+        endTime: '2026-12-21T13:30:00.000Z',
+        localStartTime: '12:30',
+        localEndTime: '13:30',
+        remainingBayCapacity: 2,
+      },
+      '2026-12-21',
+    );
+    expect(booking.idempotencyKey()).not.toBe(keyAfterSlot1);
+    const httpCountAfter = telemetry.filter(
+      (e) => e.kind === 'log' && e.event === 'HTTP_REQUEST_COMPLETED',
+    ).length;
+    expect(httpCountAfter).toBe(httpCountBefore);
+
+    // 2. Navigating to another week preserves Dealership/Bay/Tech and clears selectedSlot outside the active week
+    const keyBeforeWeekShift = booking.idempotencyKey();
+    booking.setActiveWeekFrom('2026-12-28');
+    expect(booking.selectedDealership()?.id).toBe(londonWest.id);
+    expect(booking.selectedServiceBay()?.id).toBe(evNorth.id);
+    expect(booking.selectedTechnician()?.id).toBe(sarah.id);
+    expect(booking.selectedSlot()).toBeNull();
+    expect(booking.idempotencyKey()).toBe(keyBeforeWeekShift);
+
+    // 3. Server 500 on confirmBooking preserves draft AND keeps identical Idempotency-Key for safe retry
+    booking.setActiveWeekFrom('2026-12-21');
+    booking.selectSlot(
+      {
+        startTime: '2026-12-21T12:30:00.000Z',
+        endTime: '2026-12-21T13:30:00.000Z',
+        localStartTime: '12:30',
+        localEndTime: '13:30',
+        remainingBayCapacity: 2,
+      },
+      '2026-12-21',
+    );
+    const keyBeforeServerError = booking.idempotencyKey();
+
+    server.use(
+      http.post('*/api/v1/appointments', () =>
+        HttpResponse.json(
+          { code: 'BAD_REQUEST', message: 'Temporary failure', correlationId: 'corr-500' },
+          { status: 500 },
+        ),
+      ),
+    );
+    const errOutcome = await booking.confirmBooking();
+    expect(errOutcome.status).toBe('error');
+    expect(booking.selectedSlot()).not.toBeNull();
+    expect(booking.idempotencyKey()).toBe(keyBeforeServerError);
+
+    // 4. Cascade reset telemetry tags emitted when changing upstream resources
+    booking.selectTechnician(null);
+    booking.selectServiceBay(null);
+    booking.selectDealership(null);
+    booking.selectVehicle(iceVehicle);
+
+    const cascadeTriggers = telemetry
+      .filter((e) => e.kind === 'metric' && e.name === 'ui_cascade_reset_total')
+      .map((e) => (e.kind === 'metric' ? e.tags?.['trigger'] : undefined));
+
+    expect(cascadeTriggers).toContain('technician');
+    expect(cascadeTriggers).toContain('serviceBay');
+    expect(cascadeTriggers).toContain('dealership');
+    expect(cascadeTriggers).toContain('vehicle');
+
+    const funnelSteps = telemetry
+      .filter((e) => e.kind === 'metric' && e.name === 'ui_funnel_step_completed')
+      .map((e) => (e.kind === 'metric' ? e.tags?.['step'] : undefined));
+    expect(funnelSteps).toContain('CREATE_APPOINTMENT_CLICKED');
   });
 });

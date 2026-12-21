@@ -261,4 +261,45 @@ describe('computeAvailability', () => {
     expect(sunFallBack?.localStartTime).toBe('08:00');
     expect(sunFallBack?.startTime).toBe('2026-10-25T08:00:00.000Z');
   });
+
+  it('marks an open day with zero remaining bookable slots as NO_SLOTS_AVAILABLE', () => {
+    const shortDayBay: ServiceBay = {
+      ...evBay,
+      maxConcurrentVehicles: 1,
+      operatingHours: {
+        ...evBay.operatingHours,
+        mon: { open: '08:00', close: '10:30' },
+      },
+    };
+
+    const fullDayBooking: Appointment = {
+      id: 'apt_blocks_all',
+      customerId: 'cust_other',
+      vehicleId: 'veh_other',
+      dealershipId: londonDealership.id,
+      serviceTypeId: hvBatteryService.id,
+      serviceBayId: shortDayBay.id,
+      technicianId: techSarah.id,
+      startTime: '2026-12-21T08:30:00.000Z',
+      endTime: '2026-12-21T09:30:00.000Z',
+      blockedUntil: '2026-12-21T09:45:00.000Z',
+      status: 'CONFIRMED',
+      createdAt: '2026-12-20T00:00:00.000Z',
+    };
+
+    const result = computeAvailability({
+      dealership: londonDealership,
+      serviceBay: shortDayBay,
+      technician: techSarah,
+      serviceType: hvBatteryService,
+      appointments: [fullDayBooking],
+      from: '2026-12-21',
+      to: '2026-12-21',
+      now: new Date('2026-12-20T12:00:00.000Z'),
+    });
+
+    expect(result.days[0].operatingHours).toEqual({ open: '08:00', close: '10:30' });
+    expect(result.days[0].slots).toEqual([]);
+    expect(result.days[0].unavailableReason).toBe('NO_SLOTS_AVAILABLE');
+  });
 });

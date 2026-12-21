@@ -78,5 +78,16 @@ describe('ServiceSelectionPageComponent (Page 1 /book/service)', () => {
     expect(nextBtn().disabled).toBe(true);
     expect(el.querySelector('[data-testid="service-option-svc_oil_change"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="service-option-svc_hv_battery_check"]')).toBeNull();
+
+    // Switch to HYBRID vehicle -> shows BOTH Oil Change and HV Battery Check with duration & qualification badges
+    el.querySelector<HTMLButtonElement>('[data-testid="vehicle-option-veh_hybrid_103"]')!.click();
+    await flush(fixture);
+
+    const oilCard = el.querySelector('[data-testid="service-option-svc_oil_change"]');
+    const hvCard = el.querySelector('[data-testid="service-option-svc_hv_battery_check"]');
+    expect(oilCard).not.toBeNull();
+    expect(hvCard).not.toBeNull();
+    expect(hvCard?.textContent).toContain('1 hr');
+    expect(hvCard?.textContent).toContain('High-Voltage EV Certified');
   });
 });

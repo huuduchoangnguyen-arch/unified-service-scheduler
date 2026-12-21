@@ -21,3 +21,29 @@ body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
+
+.mat-mdc-snack-bar-container.toast-snackbar {
+  margin-top: 16px;
+}
+
+.mat-mdc-snack-bar-container.toast-success {
+  @include mat.snack-bar-overrides(
+    (
+      container-color: #047857,
+      supporting-text-color: #ffffff,
+      button-color: #ecfdf5,
+      container-shape: 12px,
+    )
+  );
+}
+
+.mat-mdc-snack-bar-container.toast-error {
+  @include mat.snack-bar-overrides(
+    (
+      container-color: #b91c1c,
+      supporting-text-color: #ffffff,
+      button-color: #fef2f2,
+      container-shape: 12px,
+    )
+  );
+}

@@ -3,6 +3,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBarHarness } from '@angular/material/snack-bar/testing';
 import { provideRouter, Router } from '@angular/router';
+import { http, HttpResponse } from 'msw';
 import { firstValueFrom } from 'rxjs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { routes } from '../../../app.routes';
@@ -114,7 +115,10 @@ describe('ReviewBookingPageComponent (Page 3 /book/review)', () => {
     const snackBars = await rootLoader.getAllHarnesses(MatSnackBarHarness);
     expect(snackBars.length).toBeGreaterThan(0);
     const toastText = await snackBars[0].getMessage();
-    expect(toastText).toContain('Booking confirmed for Mon, Dec 21 at 09:00');
+    expect(toastText).toContain('Booking confirmed for Mon, Dec 21 at 09:00 (Europe/London)');
+    const toastHost = await snackBars[0].host();
+    expect(await toastHost.hasClass('toast-success')).toBe(true);
+    expect(await toastHost.hasClass('toast-error')).toBe(false);
 
     expect(navSpy).toHaveBeenCalledWith(
       ['/'],
@@ -126,5 +130,137 @@ describe('ReviewBookingPageComponent (Page 3 /book/review)', () => {
         }),
       }),
     );
+  });
+
+  it('prevents duplicate submissions on rapid double-click and handles idempotent replay identically to 201 Created', async () => {
+    const { booking } = await seedCompleteDraft();
+    const initialCount = mockStore.getAppointments().length;
+
+    // Hold POST response via a deferred gate so we can assert the in-flight disabled state deterministically
+    let postHits = 0;
+    let releasePost!: () => void;
+    const postGate = new Promise<void>((resolve) => {
+      releasePost = resolve;
+    });
+
+    server.use(
+      http.post('*/api/v1/appointments', async ({ request }) => {
+        postHits += 1;
+        await postGate;
+        const body = (await request.json()) as { startTime: string };
+        return HttpResponse.json(
+          {
+            id: 'apt_replayed_01',
+            status: 'CONFIRMED',
+            startTime: body.startTime,
+            endTime: '2026-12-21T10:00:00.000Z',
+            blockedUntil: '2026-12-21T10:15:00.000Z',
+            localDate: '2026-12-21',
+            localStartTime: '09:00',
+            localEndTime: '10:00',
+            customer: { id: 'cust_001', fullName: 'Alex Nguyen' },
+            vehicle: {
+              id: 'veh_ev_101',
+              label: '2024 Hyundai IONIQ 5',
+              make: 'Hyundai',
+              model: 'IONIQ 5',
+              year: 2024,
+              licensePlate: 'LD24 EVX',
+              vehicleTypeCode: 'EV',
+              vehicleTypeName: 'Electric Vehicle',
+            },
+            dealership: {
+              id: 'dlr_london_west',
+              name: 'Keyloop West London',
+              address: '140 Great West Rd',
+              timezone: 'Europe/London',
+            },
+            serviceType: { id: 'svc_hv_battery_check', name: 'High-Voltage Battery Check', durationMinutes: 60 },
+            serviceBay: { id: 'bay_ev_north', name: 'EV Diagnostic Bay - North', maxConcurrentVehicles: 2 },
+            technician: { id: 'tech_sarah_04', fullName: 'Sarah Jenkins' },
+            createdAt: FIXED_NOW.toISOString(),
+          },
+          {
+            status: 201,
+            headers: {
+              'X-Idempotency-Replayed': 'true',
+              'X-Correlation-Id': request.headers.get('X-Correlation-Id') ?? 'corr-replay',
+            },
+          },
+        );
+      }),
+    );
+
+    const fixture = TestBed.createComponent(ReviewBookingPageComponent);
+    await fixture.whenStable();
+
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate');
+    const rootLoader = TestbedHarnessEnvironment.documentRootLoader(fixture);
+    const confirmBtn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '[data-testid="confirm-booking-btn"]',
+    )!;
+
+    // Rapid double click while POST is pending
+    confirmBtn.click();
+    confirmBtn.click();
+    expect(booking.isSubmitting()).toBe(true);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(confirmBtn.disabled).toBe(true);
+
+    // Release POST response and verify toast + replaceUrl navigation
+    releasePost();
+    await new Promise((r) => setTimeout(r, 50));
+    await fixture.whenStable();
+
+    // Only 1 request sent, toast shown, draft cleared, and replaceUrl redirect fired on idempotent replay
+    expect(postHits).toBe(1);
+    expect(mockStore.getAppointments().length).toBe(initialCount);
+    expect(booking.selectedVehicle()).toBeNull();
+    const snackBars = await rootLoader.getAllHarnesses(MatSnackBarHarness);
+    expect(snackBars.length).toBeGreaterThan(0);
+    expect(navSpy).toHaveBeenCalledWith(
+      ['/'],
+      expect.objectContaining({
+        replaceUrl: true,
+        state: expect.objectContaining({ highlightAppointmentId: 'apt_replayed_01' }),
+      }),
+    );
+  });
+
+  it('displays inline error alert with correlation ID on 500 error while preserving draft and Idempotency-Key for retry', async () => {
+    const { booking } = await seedCompleteDraft();
+    const originalKey = booking.idempotencyKey();
+
+    server.use(
+      http.post('*/api/v1/appointments', () =>
+        HttpResponse.json(
+          { code: 'BAD_REQUEST', message: 'Upstream gateway error', correlationId: 'corr-500-ui' },
+          { status: 500 },
+        ),
+      ),
+    );
+
+    const fixture = TestBed.createComponent(ReviewBookingPageComponent);
+    await fixture.whenStable();
+
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('[data-testid="confirm-booking-btn"]')!.click();
+    await new Promise((r) => setTimeout(r, 50));
+    await fixture.whenStable();
+
+    const alert = el.querySelector('[data-testid="review-error-alert"]');
+    expect(alert?.textContent).toContain('Upstream gateway error');
+    expect(alert?.textContent).toContain('corr-500-ui');
+    expect(booking.selectedSlot()).not.toBeNull();
+    expect(booking.idempotencyKey()).toBe(originalKey);
+
+    const rootLoader = TestbedHarnessEnvironment.documentRootLoader(fixture);
+    const snackBars = await rootLoader.getAllHarnesses(MatSnackBarHarness);
+    expect(snackBars.length).toBeGreaterThan(0);
+    expect(await snackBars[0].getMessage()).toContain('Upstream gateway error');
+    const toastHost = await snackBars[0].host();
+    expect(await toastHost.hasClass('toast-error')).toBe(true);
+    expect(await toastHost.hasClass('toast-success')).toBe(false);
   });
 });

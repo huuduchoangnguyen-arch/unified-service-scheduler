@@ -75,11 +75,24 @@ export function createSeedDataset(referenceNow: Date = new Date()): SeedDataset 
       email: 'priya.patel@example.com',
       phone: '+44 7700 900202',
     },
+    // Background / other unknown users (anonymized on the weekly schedule grid)
     {
       id: 'cust_003',
       fullName: 'Marcus Vance',
       email: 'marcus.vance@example.com',
       phone: '+44 7700 900303',
+    },
+    {
+      id: 'cust_004',
+      fullName: 'Elena Rostova',
+      email: 'elena.rostova@example.com',
+      phone: '+44 7700 900404',
+    },
+    {
+      id: 'cust_005',
+      fullName: 'Daniel Okafor',
+      email: 'daniel.okafor@example.com',
+      phone: '+44 7700 900505',
     },
   ];
 
@@ -201,7 +214,7 @@ export function createSeedDataset(referenceNow: Date = new Date()): SeedDataset 
       year: 2021,
       licensePlate: 'LN21 FRD',
     },
-    // Background customer (Marcus — populates anonymized busy blocks on weekly grid)
+    // Background / other unknown users' vehicles
     {
       id: 'veh_ev_301',
       customerId: 'cust_003',
@@ -212,6 +225,50 @@ export function createSeedDataset(referenceNow: Date = new Date()): SeedDataset 
       model: '2 Dual Motor',
       year: 2024,
       licensePlate: 'PS24 EVK',
+    },
+    {
+      id: 'veh_ev_401',
+      customerId: 'cust_004',
+      vehicleTypeId: 'vt_ev',
+      purchasedAtDealershipId: 'dlr_london_west',
+      vin: 'WA1LAAFZ1RP000401',
+      make: 'Audi',
+      model: 'Q4 e-tron',
+      year: 2024,
+      licensePlate: 'AU24 QET',
+    },
+    {
+      id: 'veh_ice_402',
+      customerId: 'cust_004',
+      vehicleTypeId: 'vt_ice',
+      purchasedAtDealershipId: 'dlr_london_west',
+      vin: 'WVWZZZCDZPW000402',
+      make: 'Volkswagen',
+      model: 'Golf GTI',
+      year: 2023,
+      licensePlate: 'VW23 GTI',
+    },
+    {
+      id: 'veh_hybrid_501',
+      customerId: 'cust_005',
+      vehicleTypeId: 'vt_hybrid',
+      purchasedAtDealershipId: 'dlr_london_west',
+      vin: 'YV4H60RM5R1000501',
+      make: 'Volvo',
+      model: 'XC60 Recharge',
+      year: 2024,
+      licensePlate: 'VL24 HYB',
+    },
+    {
+      id: 'veh_ice_502',
+      customerId: 'cust_005',
+      vehicleTypeId: 'vt_ice',
+      purchasedAtDealershipId: 'dlr_manchester_central',
+      vin: 'W1K2060431R000502',
+      make: 'Mercedes-Benz',
+      model: 'C200 AMG Line',
+      year: 2022,
+      licensePlate: 'MB22 AMG',
     },
   ];
 
@@ -277,6 +334,22 @@ export function createSeedDataset(referenceNow: Date = new Date()): SeedDataset 
       isActive: true,
     },
     {
+      id: 'bay_ev_hub_central',
+      dealershipId: 'dlr_london_west',
+      name: 'EV Multi-Stall Hub - Central',
+      maxConcurrentVehicles: 3,
+      operatingHours: {
+        mon: { open: '08:00', close: '17:30' },
+        tue: { open: '08:00', close: '17:30' },
+        wed: { open: '08:00', close: '17:30' },
+        thu: { open: '08:00', close: '17:30' },
+        fri: { open: '08:00', close: '17:30' },
+        sat: { open: '09:00', close: '14:00' },
+        sun: null,
+      },
+      isActive: true,
+    },
+    {
       id: 'bay_express_west',
       dealershipId: 'dlr_london_west',
       name: 'Express Maintenance Bay - West',
@@ -326,6 +399,22 @@ export function createSeedDataset(referenceNow: Date = new Date()): SeedDataset 
       isActive: true,
     },
     {
+      id: 'bay_mcr_multi_west',
+      dealershipId: 'dlr_manchester_central',
+      name: 'Multi-Vehicle Express Zone - West',
+      maxConcurrentVehicles: 3,
+      operatingHours: {
+        mon: { open: '08:00', close: '17:00' },
+        tue: { open: '08:00', close: '17:00' },
+        wed: { open: '08:00', close: '17:00' },
+        thu: { open: '08:00', close: '17:00' },
+        fri: { open: '08:00', close: '17:00' },
+        sat: { open: '09:00', close: '14:00' },
+        sun: null,
+      },
+      isActive: true,
+    },
+    {
       id: 'bay_mcr_ev',
       dealershipId: 'dlr_manchester_central',
       name: 'EV Rapid Bay - East',
@@ -361,7 +450,7 @@ export function createSeedDataset(referenceNow: Date = new Date()): SeedDataset 
   ];
 
   const technicians: Technician[] = [
-    // West London - EV Diagnostic Bay - North (2 EV techs)
+    // West London - EV Diagnostic Bay - North (2 EV techs, max 2 concurrent cars)
     {
       id: 'tech_sarah_04',
       dealershipId: 'dlr_london_west',
@@ -375,6 +464,31 @@ export function createSeedDataset(referenceNow: Date = new Date()): SeedDataset 
       dealershipId: 'dlr_london_west',
       serviceBayId: 'bay_ev_north',
       fullName: "Liam O'Connor",
+      qualifications: ['qual_ev_hv', 'qual_brake_tire'],
+      isActive: true,
+    },
+    // West London - EV Multi-Stall Hub - Central (3 EV techs, max 3 concurrent cars)
+    {
+      id: 'tech_nina_13',
+      dealershipId: 'dlr_london_west',
+      serviceBayId: 'bay_ev_hub_central',
+      fullName: 'Nina Kovacs',
+      qualifications: ['qual_ev_hv', 'qual_general', 'qual_brake_tire'],
+      isActive: true,
+    },
+    {
+      id: 'tech_raj_14',
+      dealershipId: 'dlr_london_west',
+      serviceBayId: 'bay_ev_hub_central',
+      fullName: 'Raj Mehta',
+      qualifications: ['qual_ev_hv', 'qual_general', 'qual_brake_tire'],
+      isActive: true,
+    },
+    {
+      id: 'tech_lucas_15',
+      dealershipId: 'dlr_london_west',
+      serviceBayId: 'bay_ev_hub_central',
+      fullName: 'Lucas Fernandez',
       qualifications: ['qual_ev_hv', 'qual_brake_tire'],
       isActive: true,
     },
@@ -395,7 +509,15 @@ export function createSeedDataset(referenceNow: Date = new Date()): SeedDataset 
       qualifications: ['qual_general', 'qual_brake_tire'],
       isActive: true,
     },
-    // West London - Precision Lift Bay - South (1 master tech)
+    {
+      id: 'tech_ben_16',
+      dealershipId: 'dlr_london_west',
+      serviceBayId: 'bay_express_west',
+      fullName: 'Ben Carter',
+      qualifications: ['qual_general', 'qual_brake_tire'],
+      isActive: true,
+    },
+    // West London - Precision Lift Bay - South (1 master tech, max 1 concurrent car)
     {
       id: 'tech_oliver_07',
       dealershipId: 'dlr_london_west',
@@ -404,7 +526,7 @@ export function createSeedDataset(referenceNow: Date = new Date()): SeedDataset 
       qualifications: ['qual_ev_hv', 'qual_general', 'qual_brake_tire', 'qual_engine_diag'],
       isActive: true,
     },
-    // Manchester Central
+    // Manchester Central - Main Service Zone (max 2 concurrent cars)
     {
       id: 'tech_hannah_08',
       dealershipId: 'dlr_manchester_central',
@@ -421,6 +543,32 @@ export function createSeedDataset(referenceNow: Date = new Date()): SeedDataset 
       qualifications: ['qual_general', 'qual_brake_tire'],
       isActive: true,
     },
+    // Manchester Central - Multi-Vehicle Express Zone - West (max 3 concurrent cars)
+    {
+      id: 'tech_grace_17',
+      dealershipId: 'dlr_manchester_central',
+      serviceBayId: 'bay_mcr_multi_west',
+      fullName: 'Grace Walsh',
+      qualifications: ['qual_ev_hv', 'qual_general', 'qual_brake_tire'],
+      isActive: true,
+    },
+    {
+      id: 'tech_omar_18',
+      dealershipId: 'dlr_manchester_central',
+      serviceBayId: 'bay_mcr_multi_west',
+      fullName: 'Omar Siddiqui',
+      qualifications: ['qual_general', 'qual_brake_tire', 'qual_engine_diag'],
+      isActive: true,
+    },
+    {
+      id: 'tech_fiona_19',
+      dealershipId: 'dlr_manchester_central',
+      serviceBayId: 'bay_mcr_multi_west',
+      fullName: 'Fiona Kelly',
+      qualifications: ['qual_ev_hv', 'qual_general', 'qual_brake_tire'],
+      isActive: true,
+    },
+    // Manchester Central - EV Rapid Bay - East (max 1 concurrent car)
     {
       id: 'tech_chloe_10',
       dealershipId: 'dlr_manchester_central',
@@ -429,7 +577,7 @@ export function createSeedDataset(referenceNow: Date = new Date()): SeedDataset 
       qualifications: ['qual_ev_hv', 'qual_general', 'qual_brake_tire'],
       isActive: true,
     },
-    // Midtown Manhattan
+    // Midtown Manhattan (max 2 concurrent cars)
     {
       id: 'tech_jordan_11',
       dealershipId: 'dlr_nyc_midtown',
@@ -457,7 +605,7 @@ export function createSeedDataset(referenceNow: Date = new Date()): SeedDataset 
   const createdAt = new Date(referenceNow.getTime() - 24 * 60 * 60_000).toISOString();
 
   const appointments: Appointment[] = [
-    // Alex's 1st upcoming booking (also renders as "Your Booking" on EV Diagnostic Bay - North)
+    // --- Alex's (cust_001) seeded appointments (2 upcoming + 1 past) ---
     {
       id: 'apt_seed_own_01',
       customerId: 'cust_001',
@@ -470,7 +618,6 @@ export function createSeedDataset(referenceNow: Date = new Date()): SeedDataset 
       status: 'CONFIRMED',
       createdAt,
     },
-    // Alex's 2nd upcoming booking (Manchester Central)
     {
       id: 'apt_seed_own_02',
       customerId: 'cust_001',
@@ -483,7 +630,6 @@ export function createSeedDataset(referenceNow: Date = new Date()): SeedDataset 
       status: 'CONFIRMED',
       createdAt,
     },
-    // Alex's past booking (renders in the muted Past Appointments section)
     {
       id: 'apt_seed_past_01',
       customerId: 'cust_001',
@@ -496,8 +642,9 @@ export function createSeedDataset(referenceNow: Date = new Date()): SeedDataset 
       status: 'CONFIRMED',
       createdAt: new Date(referenceNow.getTime() - 10 * 24 * 60 * 60_000).toISOString(),
     },
-    // Other customer (Marcus) occupying 1 of 2 stalls in bay_ev_north (09:00-10:00)
-    // Leaves 1 stall open for Sarah Jenkins -> demonstrates partial bay concurrency!
+
+    // --- bay_ev_north (max 2 concurrent cars): partial & intersecting unknown-user bookings ---
+    // 1/2 stall occupied at 09:00-10:15 (leaves 1 stall open for Sarah Jenkins)
     {
       id: 'apt_seed_other_01',
       customerId: 'cust_003',
@@ -510,8 +657,57 @@ export function createSeedDataset(referenceNow: Date = new Date()): SeedDataset 
       status: 'CONFIRMED',
       createdAt,
     },
-    // Other customer (Marcus) booking Sarah Jenkins on +2 weekday (14:00-15:00)
-    // Renders as anonymized "Technician Unavailable" on Alex's calendar
+    // Intersecting unknown-user pair on nextWeekday1 afternoon (14:00-15:15 & 14:30-15:45 -> 2/2 full)
+    {
+      id: 'apt_seed_other_03',
+      customerId: 'cust_004',
+      vehicleId: 'veh_ev_401',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_hv_battery_check',
+      serviceBayId: 'bay_ev_north',
+      technicianId: 'tech_liam_02',
+      ...makeUtcWindow(nextWeekday1, 14, 0, 60, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    {
+      id: 'apt_seed_other_04',
+      customerId: 'cust_005',
+      vehicleId: 'veh_hybrid_501',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_hv_battery_check',
+      serviceBayId: 'bay_ev_north',
+      technicianId: 'tech_sarah_04',
+      ...makeUtcWindow(nextWeekday1, 14, 30, 60, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    // Intersecting unknown-user pair on nextWeekday2 morning (09:30-10:45 & 10:00-11:15)
+    {
+      id: 'apt_seed_other_05',
+      customerId: 'cust_004',
+      vehicleId: 'veh_ev_401',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_hv_battery_check',
+      serviceBayId: 'bay_ev_north',
+      technicianId: 'tech_liam_02',
+      ...makeUtcWindow(nextWeekday2, 9, 30, 60, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    {
+      id: 'apt_seed_other_06',
+      customerId: 'cust_005',
+      vehicleId: 'veh_hybrid_501',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_hv_battery_check',
+      serviceBayId: 'bay_ev_north',
+      technicianId: 'tech_sarah_04',
+      ...makeUtcWindow(nextWeekday2, 10, 0, 60, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    // Sarah Jenkins unavailable on nextWeekday2 afternoon (14:00-15:15)
     {
       id: 'apt_seed_other_02',
       customerId: 'cust_003',
@@ -521,6 +717,285 @@ export function createSeedDataset(referenceNow: Date = new Date()): SeedDataset 
       serviceBayId: 'bay_ev_north',
       technicianId: 'tech_sarah_04',
       ...makeUtcWindow(nextWeekday2, 14, 0, 60, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+
+    // --- bay_ev_hub_central (max 3 concurrent cars): 2-way partial & 3-way full intersections ---
+    // nextWeekday1 morning: 2 intersecting unknown-user bookings (09:00-10:15 & 09:30-10:45) -> 1/3 stall remains open for Nina Kovacs!
+    {
+      id: 'apt_seed_hub_01',
+      customerId: 'cust_003',
+      vehicleId: 'veh_ev_301',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_hv_battery_check',
+      serviceBayId: 'bay_ev_hub_central',
+      technicianId: 'tech_raj_14',
+      ...makeUtcWindow(nextWeekday1, 9, 0, 60, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    {
+      id: 'apt_seed_hub_02',
+      customerId: 'cust_004',
+      vehicleId: 'veh_ev_401',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_hv_battery_check',
+      serviceBayId: 'bay_ev_hub_central',
+      technicianId: 'tech_lucas_15',
+      ...makeUtcWindow(nextWeekday1, 9, 30, 60, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    // nextWeekday1 afternoon: 3 intersecting unknown-user bookings reaching full 3/3 bay capacity
+    {
+      id: 'apt_seed_hub_03',
+      customerId: 'cust_003',
+      vehicleId: 'veh_ev_301',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_hv_battery_check',
+      serviceBayId: 'bay_ev_hub_central',
+      technicianId: 'tech_raj_14',
+      ...makeUtcWindow(nextWeekday1, 13, 0, 60, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    {
+      id: 'apt_seed_hub_04',
+      customerId: 'cust_004',
+      vehicleId: 'veh_ev_401',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_hv_battery_check',
+      serviceBayId: 'bay_ev_hub_central',
+      technicianId: 'tech_lucas_15',
+      ...makeUtcWindow(nextWeekday1, 13, 30, 60, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    {
+      id: 'apt_seed_hub_05',
+      customerId: 'cust_005',
+      vehicleId: 'veh_hybrid_501',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_hv_battery_check',
+      serviceBayId: 'bay_ev_hub_central',
+      technicianId: 'tech_nina_13',
+      ...makeUtcWindow(nextWeekday1, 13, 30, 60, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    // nextWeekday2 staggered intersecting chain across Raj & Lucas (Nina remains free with 1/3 capacity)
+    {
+      id: 'apt_seed_hub_06',
+      customerId: 'cust_004',
+      vehicleId: 'veh_ev_401',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_hv_battery_check',
+      serviceBayId: 'bay_ev_hub_central',
+      technicianId: 'tech_raj_14',
+      ...makeUtcWindow(nextWeekday2, 10, 0, 60, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    {
+      id: 'apt_seed_hub_07',
+      customerId: 'cust_005',
+      vehicleId: 'veh_hybrid_501',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_hv_battery_check',
+      serviceBayId: 'bay_ev_hub_central',
+      technicianId: 'tech_lucas_15',
+      ...makeUtcWindow(nextWeekday2, 10, 30, 60, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    {
+      id: 'apt_seed_hub_08',
+      customerId: 'cust_003',
+      vehicleId: 'veh_ev_301',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_hv_battery_check',
+      serviceBayId: 'bay_ev_hub_central',
+      technicianId: 'tech_raj_14',
+      ...makeUtcWindow(nextWeekday2, 11, 30, 60, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+
+    // --- bay_express_west (max 3 concurrent cars): intersecting ICE/Hybrid/Tire bookings ---
+    // nextWeekday1 morning: overlapping & touching bookings demonstrating sweep-line peak concurrency
+    {
+      id: 'apt_seed_exp_01',
+      customerId: 'cust_004',
+      vehicleId: 'veh_ice_402',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_oil_change',
+      serviceBayId: 'bay_express_west',
+      technicianId: 'tech_david_05',
+      ...makeUtcWindow(nextWeekday1, 9, 0, 45, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    {
+      id: 'apt_seed_exp_02',
+      customerId: 'cust_005',
+      vehicleId: 'veh_hybrid_501',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_brake_inspection',
+      serviceBayId: 'bay_express_west',
+      technicianId: 'tech_maya_06',
+      ...makeUtcWindow(nextWeekday1, 9, 30, 60, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    {
+      id: 'apt_seed_exp_03',
+      customerId: 'cust_003',
+      vehicleId: 'veh_ev_301',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_tire_rotation',
+      serviceBayId: 'bay_express_west',
+      technicianId: 'tech_ben_16',
+      ...makeUtcWindow(nextWeekday1, 10, 0, 30, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    // nextWeekday2 afternoon: 3-way full-capacity intersection (13:00-14:45, 13:30-14:45, 14:00-14:45)
+    {
+      id: 'apt_seed_exp_04',
+      customerId: 'cust_004',
+      vehicleId: 'veh_ice_402',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_engine_tuneup',
+      serviceBayId: 'bay_express_west',
+      technicianId: 'tech_david_05',
+      ...makeUtcWindow(nextWeekday2, 13, 0, 90, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    {
+      id: 'apt_seed_exp_05',
+      customerId: 'cust_005',
+      vehicleId: 'veh_hybrid_501',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_brake_inspection',
+      serviceBayId: 'bay_express_west',
+      technicianId: 'tech_maya_06',
+      ...makeUtcWindow(nextWeekday2, 13, 30, 60, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    {
+      id: 'apt_seed_exp_06',
+      customerId: 'cust_003',
+      vehicleId: 'veh_ev_301',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_tire_rotation',
+      serviceBayId: 'bay_express_west',
+      technicianId: 'tech_ben_16',
+      ...makeUtcWindow(nextWeekday2, 14, 0, 30, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+
+    // --- bay_mcr_multi_west (max 3 concurrent cars, Manchester): intersecting unknown-user bookings ---
+    {
+      id: 'apt_seed_mcr_01',
+      customerId: 'cust_004',
+      vehicleId: 'veh_ev_401',
+      dealershipId: 'dlr_manchester_central',
+      serviceTypeId: 'svc_brake_inspection',
+      serviceBayId: 'bay_mcr_multi_west',
+      technicianId: 'tech_grace_17',
+      ...makeUtcWindow(nextWeekday1, 10, 0, 60, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    {
+      id: 'apt_seed_mcr_02',
+      customerId: 'cust_005',
+      vehicleId: 'veh_ice_502',
+      dealershipId: 'dlr_manchester_central',
+      serviceTypeId: 'svc_oil_change',
+      serviceBayId: 'bay_mcr_multi_west',
+      technicianId: 'tech_omar_18',
+      ...makeUtcWindow(nextWeekday1, 10, 30, 45, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+
+    // --- bay_precision_south (max 1 car, 08:30-16:30): open day completely full (NO_SLOTS_AVAILABLE) on nextWeekday1 ---
+    {
+      id: 'apt_seed_full_day_01',
+      customerId: 'cust_003',
+      vehicleId: 'veh_ev_301',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_hv_battery_check',
+      serviceBayId: 'bay_precision_south',
+      technicianId: 'tech_oliver_07',
+      ...makeUtcWindow(nextWeekday1, 8, 30, 90, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    {
+      id: 'apt_seed_full_day_02',
+      customerId: 'cust_004',
+      vehicleId: 'veh_ice_402',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_engine_tuneup',
+      serviceBayId: 'bay_precision_south',
+      technicianId: 'tech_oliver_07',
+      ...makeUtcWindow(nextWeekday1, 10, 30, 90, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    {
+      id: 'apt_seed_full_day_03',
+      customerId: 'cust_005',
+      vehicleId: 'veh_hybrid_501',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_engine_tuneup',
+      serviceBayId: 'bay_precision_south',
+      technicianId: 'tech_oliver_07',
+      ...makeUtcWindow(nextWeekday1, 12, 30, 90, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    {
+      id: 'apt_seed_full_day_04',
+      customerId: 'cust_003',
+      vehicleId: 'veh_ev_301',
+      dealershipId: 'dlr_london_west',
+      serviceTypeId: 'svc_brake_inspection',
+      serviceBayId: 'bay_precision_south',
+      technicianId: 'tech_oliver_07',
+      ...makeUtcWindow(nextWeekday1, 14, 30, 90, 15, 'Europe/London'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+
+    // --- bay_nyc_express (America/New_York, max 2 cars): intersecting unknown-user bookings for multi-timezone manual testing ---
+    {
+      id: 'apt_seed_nyc_01',
+      customerId: 'cust_004',
+      vehicleId: 'veh_ev_401',
+      dealershipId: 'dlr_nyc_midtown',
+      serviceTypeId: 'svc_brake_inspection',
+      serviceBayId: 'bay_nyc_express',
+      technicianId: 'tech_samira_12',
+      ...makeUtcWindow(nextWeekday1, 9, 0, 60, 15, 'America/New_York'),
+      status: 'CONFIRMED',
+      createdAt,
+    },
+    {
+      id: 'apt_seed_nyc_02',
+      customerId: 'cust_005',
+      vehicleId: 'veh_hybrid_501',
+      dealershipId: 'dlr_nyc_midtown',
+      serviceTypeId: 'svc_hv_battery_check',
+      serviceBayId: 'bay_nyc_express',
+      technicianId: 'tech_jordan_11',
+      ...makeUtcWindow(nextWeekday1, 13, 0, 60, 15, 'America/New_York'),
       status: 'CONFIRMED',
       createdAt,
     },

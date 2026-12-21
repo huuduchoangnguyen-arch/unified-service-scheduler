@@ -298,4 +298,50 @@ describe('validateAndCheckConflict', () => {
       details: { conflictSource: 'BOTH' },
     });
   });
+
+  it('enforces multi-qualification AND subset matching (rejects technician holding only 1 of 2 required qualifications)', () => {
+    const multiQualService: ServiceType = {
+      ...serviceType,
+      id: 'svc_brake_inspection',
+      name: 'Comprehensive Brake Service',
+      requiredQualifications: ['qual_general', 'qual_brake_tire'],
+    };
+
+    const partialTech: Technician = {
+      ...technician,
+      qualifications: ['qual_ev_hv', 'qual_brake_tire'], // missing qual_general
+    };
+    const fullyQualifiedTech: Technician = {
+      ...technician,
+      qualifications: ['qual_ev_hv', 'qual_general', 'qual_brake_tire'],
+    };
+
+    expect(
+      validateAndCheckConflict({
+        request: baseRequest,
+        customer,
+        vehicle: evVehicle,
+        dealership,
+        serviceType: multiQualService,
+        serviceBay,
+        technician: partialTech,
+        appointments: [],
+        now,
+      }),
+    ).toMatchObject({ ok: false, httpStatus: 400, code: 'UNQUALIFIED_TECHNICIAN' });
+
+    expect(
+      validateAndCheckConflict({
+        request: baseRequest,
+        customer,
+        vehicle: evVehicle,
+        dealership,
+        serviceType: multiQualService,
+        serviceBay,
+        technician: fullyQualifiedTech,
+        appointments: [],
+        now,
+      }),
+    ).toMatchObject({ ok: true });
+  });
 });

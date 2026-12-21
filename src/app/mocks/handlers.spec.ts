@@ -216,4 +216,61 @@ describe('MSW v2 Mock REST API (/api/v1/*)', () => {
     const refreshedAvail = (await refreshedAvailRes.json()) as AvailabilityResponse;
     expect(refreshedAvail.days[0].slots.some((s) => s.localStartTime === '09:00')).toBe(false);
   });
+
+  it('reflects intersecting unknown-user bookings on a 3-stall bay (partial remaining capacity vs full block)', async () => {
+    // bay_ev_hub_central has maxConcurrentVehicles: 3
+    // Mon 2026-12-21:
+    //  - 09:00-10:15 (Raj) & 09:30-10:45 (Lucas) intersect -> 2/3 occupied, 1/3 left for Nina at 09:00 & 09:30
+    //  - 13:00-14:15 (Raj), 13:30-14:45 (Lucas), 13:30-14:45 (Nina) -> 3/3 full capacity & Nina busy
+    const availRes = await fetch(
+      `${BASE}/availability?dealershipId=dlr_london_west&serviceTypeId=svc_hv_battery_check&serviceBayId=bay_ev_hub_central&technicianId=tech_nina_13&from=2026-12-21&to=2026-12-21`,
+      { headers: { [HTTP_HEADERS.DEMO_CUSTOMER_ID]: 'cust_001' } },
+    );
+    expect(availRes.status).toBe(200);
+    const avail = (await availRes.json()) as AvailabilityResponse;
+    const monday = avail.days[0];
+
+    expect(avail.maxConcurrentVehicles).toBe(3);
+    expect(monday.events).toHaveLength(5);
+    expect(monday.events.every((e) => !e.isOwnBooking)).toBe(true);
+
+    // 09:00 and 09:30 remain bookable for Nina with 1 of 3 stalls remaining during the 2-way overlap
+    expect(monday.slots.find((s) => s.localStartTime === '09:00')?.remainingBayCapacity).toBe(1);
+    expect(monday.slots.find((s) => s.localStartTime === '09:30')?.remainingBayCapacity).toBe(1);
+
+    // 13:00 and 13:30 are completely unavailable during the 3-way intersection
+    expect(monday.slots.some((s) => s.localStartTime === '13:00')).toBe(false);
+    expect(monday.slots.some((s) => s.localStartTime === '13:30')).toBe(false);
+  });
+
+  it('enforces multi-qualification filtering, NO_SLOTS_AVAILABLE on fully-booked open days, and America/New_York timezone', async () => {
+    // 1. Multi-qualification AND filter: Comprehensive Brake Service requires qual_general + qual_brake_tire.
+    // On bay_ev_north: Sarah holds both (included); Liam holds only qual_ev_hv + qual_brake_tire (excluded!).
+    const brakeTechsRes = await fetch(
+      `${BASE}/service-bays/bay_ev_north/technicians?serviceTypeId=svc_brake_inspection`,
+    );
+    const brakeTechs = (await brakeTechsRes.json()) as Technician[];
+    expect(brakeTechs.map((t) => t.id)).toEqual(['tech_sarah_04']);
+
+    // 2. Open day with 0 slots (NO_SLOTS_AVAILABLE) on bay_precision_south on Mon 2026-12-21
+    const fullDayRes = await fetch(
+      `${BASE}/availability?dealershipId=dlr_london_west&serviceTypeId=svc_hv_battery_check&serviceBayId=bay_precision_south&technicianId=tech_oliver_07&from=2026-12-21&to=2026-12-22`,
+    );
+    const fullDayAvail = (await fullDayRes.json()) as AvailabilityResponse;
+    expect(fullDayAvail.days[0].operatingHours).not.toBeNull();
+    expect(fullDayAvail.days[0].slots).toEqual([]);
+    expect(fullDayAvail.days[0].unavailableReason).toBe('NO_SLOTS_AVAILABLE');
+    expect(fullDayAvail.days[1].slots.length).toBeGreaterThan(0);
+
+    // 3. Multi-timezone (America/New_York) availability at Keyloop Midtown Manhattan
+    const nycRes = await fetch(
+      `${BASE}/availability?dealershipId=dlr_nyc_midtown&serviceTypeId=svc_hv_battery_check&serviceBayId=bay_nyc_express&technicianId=tech_jordan_11&from=2026-12-21&to=2026-12-21`,
+    );
+    const nycAvail = (await nycRes.json()) as AvailabilityResponse;
+    expect(nycAvail.timezone).toBe('America/New_York');
+    // 09:00 EST = 14:00 UTC in December
+    const nyc0900 = nycAvail.days[0].slots.find((s) => s.localStartTime === '09:00');
+    expect(nyc0900?.startTime).toBe('2026-12-21T14:00:00.000Z');
+    expect(nyc0900?.remainingBayCapacity).toBe(1); // Samira occupied 1 of 2 stalls at 09:00 EST
+  });
 });

@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   ElementRef,
   inject,
   OnInit,
@@ -16,9 +17,11 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Router } from '@angular/router';
 import { AppointmentCard, MyAppointmentsNavigationState } from '../../../contracts/api';
 import { APP_ROUTES } from '../../../contracts/constants';
+import { APP_CLOCK } from '../../../contracts/tokens';
 import { SchedulerApiError } from '../../../core/api/scheduler-api-error';
 import { SchedulerApiService } from '../../../core/api/scheduler-api.service';
 import { partitionAppointments } from '../../../core/helpers/date-display.helpers';
+import { ToastService } from '../../../core/notifications/toast.service';
 import { BookingStore } from '../../../core/stores/booking.store';
 import { ReferenceCatalogStore } from '../../../core/stores/reference-catalog.store';
 import { AppointmentCardComponent } from '../appointment-card/appointment-card.component';
@@ -35,6 +38,8 @@ export class MyAppointmentsPageComponent implements OnInit {
   private readonly bookingStore = inject(BookingStore);
   private readonly router = inject(Router);
   private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly clock = inject(APP_CLOCK);
+  private readonly toast = inject(ToastService);
 
   private readonly pageHeading = viewChild<ElementRef<HTMLElement>>('pageHeading');
 
@@ -81,7 +86,7 @@ export class MyAppointmentsPageComponent implements OnInit {
 
   private readonly partitioned = computed(() => {
     const cards = this.appointmentsResource.hasValue() ? this.appointmentsResource.value() : [];
-    return partitionAppointments(cards);
+    return partitionAppointments(cards, this.clock());
   });
 
   protected readonly upcomingAppointments = computed(() => this.partitioned().upcoming);
@@ -121,6 +126,13 @@ export class MyAppointmentsPageComponent implements OnInit {
           this.pageHeading()?.nativeElement.focus();
         }
       },
+    });
+
+    effect(() => {
+      const message = this.errorMessage();
+      if (message) {
+        this.toast.showError(message);
+      }
     });
   }
 

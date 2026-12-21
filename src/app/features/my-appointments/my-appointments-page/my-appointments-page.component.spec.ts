@@ -1,10 +1,13 @@
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { MatSnackBarHarness } from '@angular/material/snack-bar/testing';
 import { provideRouter, Router } from '@angular/router';
+import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { routes } from '../../../app.routes';
 import { TelemetrySink } from '../../../contracts/observability';
-import { TELEMETRY_SINK } from '../../../contracts/tokens';
+import { APP_CLOCK, TELEMETRY_SINK } from '../../../contracts/tokens';
 import { observabilityInterceptor } from '../../../core/observability/observability.interceptor';
 import { BookingStore } from '../../../core/stores/booking.store';
 import { ReferenceCatalogStore } from '../../../core/stores/reference-catalog.store';
@@ -29,6 +32,7 @@ describe('MyAppointmentsPageComponent (Landing Page /)', () => {
         provideRouter(routes),
         provideHttpClient(withInterceptors([observabilityInterceptor])),
         { provide: TELEMETRY_SINK, useValue: quietSink },
+        { provide: APP_CLOCK, useValue: () => FIXED_NOW },
       ],
     }).compileComponents();
   });
@@ -97,5 +101,43 @@ describe('MyAppointmentsPageComponent (Landing Page /)', () => {
     await fixture.whenStable();
 
     expect(router.url).toBe('/book/service');
+  });
+
+  it('displays inline error alert when GET /appointments fails and recovers cleanly on Retry', async () => {
+    let failNext = true;
+    server.use(
+      http.get('*/api/v1/appointments', () => {
+        if (failNext) {
+          failNext = false;
+          return HttpResponse.json(
+            { code: 'BAD_REQUEST', message: 'Temporary appointments outage', correlationId: 'corr-err-1' },
+            { status: 500 },
+          );
+        }
+        return undefined;
+      }),
+    );
+
+    const fixture = TestBed.createComponent(MyAppointmentsPageComponent);
+    await waitUntilLoaded(fixture);
+
+    const el = fixture.nativeElement as HTMLElement;
+    const alert = el.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('Temporary appointments outage');
+
+    const rootLoader = TestbedHarnessEnvironment.documentRootLoader(fixture);
+    const snackBars = await rootLoader.getAllHarnesses(MatSnackBarHarness);
+    expect(snackBars.length).toBeGreaterThan(0);
+    expect(await snackBars[0].getMessage()).toContain('Temporary appointments outage');
+    expect(await (await snackBars[0].host()).hasClass('toast-error')).toBe(true);
+
+    // Click Retry -> restores normal MSW handler and renders upcoming cards
+    server.resetHandlers();
+    const retryBtn = alert?.querySelector<HTMLButtonElement>('button')!;
+    retryBtn.click();
+    await waitUntilLoaded(fixture);
+
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    expect(el.querySelectorAll('[data-testid="upcoming-appointments-list"] article').length).toBe(2);
   });
 });

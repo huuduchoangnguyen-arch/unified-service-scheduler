@@ -2,7 +2,9 @@ import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { MatAutocompleteHarness } from '@angular/material/autocomplete/testing';
+import { MatSnackBarHarness } from '@angular/material/snack-bar/testing';
 import { provideRouter } from '@angular/router';
+import { http, HttpResponse } from 'msw';
 import { firstValueFrom } from 'rxjs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { routes } from '../../../app.routes';
@@ -150,5 +152,81 @@ describe('ScheduleSelectionPageComponent (Page 2 /book/schedule + MatAutocomplet
     expect(await bayAuto.isDisabled()).toBe(true);
     expect(await techAuto.isDisabled()).toBe(true);
     expect(el.querySelector('[data-testid="grid-gated-placeholder"]')).not.toBeNull();
+  });
+
+  it('cascade-resets when typing over a selected dealership and recovers from availability API failure on Retry', async () => {
+    const catalogs = TestBed.inject(ReferenceCatalogStore);
+    const api = TestBed.inject(SchedulerApiService);
+    const booking = TestBed.inject(BookingStore);
+
+    await catalogs.ensureCustomersLoaded();
+    const vehicles = await firstValueFrom(api.getCustomerVehicles('cust_001'));
+    const evVehicle = vehicles.find((v) => v.id === 'veh_ev_101')!;
+    const hvService = (await firstValueFrom(api.getServiceTypes('vt_ev'))).find(
+      (s) => s.id === 'svc_hv_battery_check',
+    )!;
+
+    booking.selectVehicle(evVehicle);
+    booking.selectServiceType(hvService);
+
+    const fixture = TestBed.createComponent(ScheduleSelectionPageComponent);
+    await settle(fixture);
+
+    const loader = TestbedHarnessEnvironment.loader(fixture);
+    const [dealerAuto, bayAuto, techAuto] = await loader.getAllHarnesses(MatAutocompleteHarness);
+
+    // 1. Typing free text over pre-filled Dealership immediately clears & disables Bay/Tech
+    await dealerAuto.enterText('Keyloop M');
+    await settle(fixture, 320);
+    expect(await bayAuto.isDisabled()).toBe(true);
+    expect(await techAuto.isDisabled()).toBe(true);
+    expect(booking.selectedDealership()).toBeNull();
+
+    // 2. Re-select Keyloop West London -> Bay -> Tech, but force GET /availability to fail once
+    let failOnce = true;
+    server.use(
+      http.get('*/api/v1/availability', () => {
+        if (failOnce) {
+          failOnce = false;
+          return HttpResponse.json(
+            { code: 'BAD_REQUEST', message: 'Availability service temporarily unavailable', correlationId: 'corr-avail-err' },
+            { status: 500 },
+          );
+        }
+        return undefined;
+      }),
+    );
+
+    await dealerAuto.clear();
+    await dealerAuto.enterText('West London');
+    await settle(fixture, 320);
+    await dealerAuto.selectOption({ text: /Keyloop West London/ });
+    await settle(fixture, 320);
+    await bayAuto.focus();
+    await settle(fixture, 320);
+    await bayAuto.selectOption({ text: /EV Diagnostic Bay - North/ });
+    await settle(fixture, 320);
+    await techAuto.focus();
+    await settle(fixture, 320);
+    await techAuto.selectOption({ text: /Sarah Jenkins/ });
+    await settle(fixture, 200);
+
+    const el = fixture.nativeElement as HTMLElement;
+    const alert = el.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('Availability service temporarily unavailable');
+
+    const rootLoader = TestbedHarnessEnvironment.documentRootLoader(fixture);
+    const snackBars = await rootLoader.getAllHarnesses(MatSnackBarHarness);
+    expect(snackBars.length).toBeGreaterThan(0);
+    expect(await snackBars[0].getMessage()).toContain('Availability service temporarily unavailable');
+    expect(await (await snackBars[0].host()).hasClass('toast-error')).toBe(true);
+
+    // Click Retry -> restores normal MSW handler and renders Weekly Grid
+    server.resetHandlers();
+    alert?.querySelector<HTMLButtonElement>('button')!.click();
+    await settle(fixture, 200);
+
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    expect(el.querySelector('app-weekly-schedule-grid')).not.toBeNull();
   });
 });

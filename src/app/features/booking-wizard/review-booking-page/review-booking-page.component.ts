@@ -2,11 +2,11 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { Router, RouterLink } from '@angular/router';
 import { MyAppointmentsNavigationState } from '../../../contracts/api';
-import { APP_ROUTES, SUCCESS_TOAST_DURATION_MS } from '../../../contracts/constants';
+import { APP_ROUTES } from '../../../contracts/constants';
 import { formatBookingConfirmedToast } from '../../../core/helpers/date-display.helpers';
+import { ToastService } from '../../../core/notifications/toast.service';
 import { BookingStore } from '../../../core/stores/booking.store';
 import { ReferenceCatalogStore } from '../../../core/stores/reference-catalog.store';
 import { DurationPipe } from '../../../shared/pipes/duration.pipe';
@@ -19,7 +19,6 @@ import { SubmitErrorState } from './review-booking-page.model';
     MatButtonModule,
     MatIconModule,
     MatProgressSpinnerModule,
-    MatSnackBarModule,
     RouterLink,
     DurationPipe,
     LocalDatePipe,
@@ -30,7 +29,7 @@ import { SubmitErrorState } from './review-booking-page.model';
 export class ReviewBookingPageComponent {
   protected readonly bookingStore = inject(BookingStore);
   protected readonly catalogs = inject(ReferenceCatalogStore);
-  private readonly snackBar = inject(MatSnackBar);
+  private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
 
   protected readonly submitError = signal<SubmitErrorState | null>(null);
@@ -47,10 +46,9 @@ export class ReviewBookingPageComponent {
       const toastMessage = formatBookingConfirmedToast(
         outcome.appointment.localDate,
         outcome.appointment.localStartTime,
+        outcome.appointment.dealership.timezone,
       );
-      this.snackBar.open(toastMessage, 'Dismiss', {
-        duration: SUCCESS_TOAST_DURATION_MS,
-      });
+      this.toast.showSuccess(toastMessage);
 
       const navState: MyAppointmentsNavigationState = {
         highlightAppointmentId: outcome.appointment.id,
@@ -64,12 +62,14 @@ export class ReviewBookingPageComponent {
     }
 
     if (outcome.status === 'conflict') {
+      this.toast.showError(this.bookingStore.conflictBanner()?.message ?? outcome.error.message);
       await this.router.navigate(['/', ...APP_ROUTES.BOOK_SCHEDULE.split('/')], {
         replaceUrl: true,
       });
       return;
     }
 
+    this.toast.showError(outcome.error.message);
     this.submitError.set({
       message: outcome.error.message,
       correlationId: outcome.error.correlationId,

@@ -22,3 +22,11 @@ export const API_BASE_URL = new InjectionToken<string>('API_BASE_URL', {
  * Pluggable observability sink (v1: local console + dev ring buffer; prod: OpenTelemetry).
  */
 export const TELEMETRY_SINK = new InjectionToken<TelemetrySink>('TELEMETRY_SINK');
+
+/**
+ * Injectable clock provider enabling deterministic time-based UI tests.
+ */
+export const APP_CLOCK = new InjectionToken<() => Date>('APP_CLOCK', {
+  providedIn: 'root',
+  factory: () => () => new Date(),
+});

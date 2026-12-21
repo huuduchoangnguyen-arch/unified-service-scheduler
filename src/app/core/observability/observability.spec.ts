@@ -1,10 +1,12 @@
 import { HttpClient, HttpContext, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { HTTP_HEADERS } from '../../contracts/constants';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEV_TELEMETRY_RING_BUFFER_SIZE, HTTP_HEADERS } from '../../contracts/constants';
 import { TelemetryEvent, TelemetrySink } from '../../contracts/observability';
 import { CORRELATION_ID_CTX, TELEMETRY_SINK } from '../../contracts/tokens';
+import { GlobalErrorHandler } from './global-error-handler';
+import { LocalTelemetrySink } from './local-telemetry-sink';
 import { observabilityInterceptor } from './observability.interceptor';
 import { sanitizeRouteTemplate, scrubTelemetryContext } from './pii-scrubber';
 
@@ -121,5 +123,46 @@ describe('Observability Layer (PII Scrubber & Interceptor)', () => {
       (e) => e.kind === 'metric' && e.name === 'ui_perceived_api_duration_ms',
     );
     expect(durationMetric).toBeUndefined();
+  });
+
+  it('captures unhandled UI crashes via GlobalErrorHandler and emits ui_unhandled_error_total', () => {
+    const consoleErrSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const handler = TestBed.runInInjectionContext(() => new GlobalErrorHandler());
+
+    handler.handleError(new TypeError('Synthetic UI crash'));
+
+    const metric = events.find(
+      (e) => e.kind === 'metric' && e.name === 'ui_unhandled_error_total',
+    );
+    const log = events.find((e) => e.kind === 'log' && e.event === 'UNHANDLED_UI_ERROR');
+
+    expect(metric).toMatchObject({ name: 'ui_unhandled_error_total', value: 1 });
+    expect(log).toMatchObject({
+      level: 'ERROR',
+      context: { errorName: 'TypeError', errorMessage: 'Synthetic UI crash' },
+    });
+    consoleErrSpy.mockRestore();
+  });
+
+  it('caps LocalTelemetrySink ring buffer at 200 events with FIFO eviction', () => {
+    const sink = new LocalTelemetrySink();
+    sink.clear();
+
+    for (let i = 1; i <= DEV_TELEMETRY_RING_BUFFER_SIZE + 25; i++) {
+      sink.metric({
+        kind: 'metric',
+        timestamp: new Date().toISOString(),
+        source: 'scheduler-ui',
+        name: 'ui_cascade_reset_total',
+        value: i,
+      });
+    }
+
+    const buffered = sink.getBufferedEvents();
+    expect(buffered).toHaveLength(DEV_TELEMETRY_RING_BUFFER_SIZE);
+    const first = buffered[0];
+    const last = buffered[buffered.length - 1];
+    expect(first.kind === 'metric' ? first.value : 0).toBe(26);
+    expect(last.kind === 'metric' ? last.value : 0).toBe(DEV_TELEMETRY_RING_BUFFER_SIZE + 25);
   });
 });

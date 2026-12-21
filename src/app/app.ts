@@ -14,6 +14,8 @@ import { APP_ROUTES } from './contracts/constants';
 import { BookingStore } from './core/stores/booking.store';
 import { ReferenceCatalogStore } from './core/stores/reference-catalog.store';
 
+const DEMO_SWITCHER_CUSTOMER_IDS = new Set(['cust_001', 'cust_002']);
+
 const WIZARD_STEPS: readonly WizardStep[] = [
   { number: 1, label: 'Vehicle & Service', route: `/${APP_ROUTES.BOOK_SERVICE}` },
   { number: 2, label: 'Dealership & Schedule', route: `/${APP_ROUTES.BOOK_SCHEDULE}` },
@@ -60,9 +62,9 @@ export class App {
     return 0;
   });
 
-  /** Show primary Car Users in the demo switcher (exclude background cust_003). */
+  /** Show primary Car Users in the demo switcher (exclude background unknown users). */
   protected readonly demoCustomers = computed(() =>
-    this.catalogs.customers().filter((c) => c.id !== 'cust_003'),
+    this.catalogs.customers().filter((c) => DEMO_SWITCHER_CUSTOMER_IDS.has(c.id)),
   );
 
   protected onDemoCustomerChange(event: Event): void {

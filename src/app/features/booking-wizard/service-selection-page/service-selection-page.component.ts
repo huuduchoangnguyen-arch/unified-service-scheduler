@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   OnInit,
   signal,
@@ -15,6 +16,7 @@ import { APP_ROUTES, BOOKING_FUNNEL_STEPS } from '../../../contracts/constants';
 import { ServiceType, Vehicle } from '../../../contracts/entities';
 import { SchedulerApiError } from '../../../core/api/scheduler-api-error';
 import { SchedulerApiService } from '../../../core/api/scheduler-api.service';
+import { ToastService } from '../../../core/notifications/toast.service';
 import { ObservabilityService } from '../../../core/observability/observability.service';
 import { BookingStore } from '../../../core/stores/booking.store';
 import { ReferenceCatalogStore } from '../../../core/stores/reference-catalog.store';
@@ -32,6 +34,7 @@ export class ServiceSelectionPageComponent implements OnInit {
   protected readonly catalogs = inject(ReferenceCatalogStore);
   protected readonly bookingStore = inject(BookingStore);
   private readonly observability = inject(ObservabilityService);
+  private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
 
   private readonly catalogError = signal<string | null>(null);
@@ -84,6 +87,15 @@ export class ServiceSelectionPageComponent implements OnInit {
     }
     return err instanceof SchedulerApiError ? err.message : 'Unable to load booking options.';
   });
+
+  constructor() {
+    effect(() => {
+      const message = this.errorMessage();
+      if (message) {
+        this.toast.showError(message);
+      }
+    });
+  }
 
   ngOnInit(): void {
     void Promise.all([

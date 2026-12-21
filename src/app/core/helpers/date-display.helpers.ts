@@ -112,8 +112,13 @@ export function formatWeekRangeLabel(from: string, to: string): string {
   return `${startFmt} – ${endFmt}`;
 }
 
-export function formatBookingConfirmedToast(localDate: string, localStartTime: string): string {
-  return `Booking confirmed for ${formatLocalDateShort(localDate)} at ${localStartTime}`;
+export function formatBookingConfirmedToast(
+  localDate: string,
+  localStartTime: string,
+  timezone?: string,
+): string {
+  const tzSuffix = timezone ? ` (${timezone})` : '';
+  return `Booking confirmed for ${formatLocalDateShort(localDate)} at ${localStartTime}${tzSuffix}`;
 }
 
 export function formatDurationLabel(minutes: number): string {

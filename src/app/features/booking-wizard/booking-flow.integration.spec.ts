@@ -8,7 +8,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { routes } from '../../app.routes';
 import { TelemetryEvent, TelemetrySink } from '../../contracts/observability';
-import { TELEMETRY_SINK } from '../../contracts/tokens';
+import { APP_CLOCK, TELEMETRY_SINK } from '../../contracts/tokens';
 import { observabilityInterceptor } from '../../core/observability/observability.interceptor';
 import { BookingStore } from '../../core/stores/booking.store';
 import { createTestMockEnvironment } from '../../mocks/server';
@@ -39,6 +39,7 @@ describe('End-to-End Booking Flow Integration (/ -> /book/service -> /book/sched
         provideRouter(routes),
         provideHttpClient(withInterceptors([observabilityInterceptor])),
         { provide: TELEMETRY_SINK, useValue: sink },
+        { provide: APP_CLOCK, useValue: () => FIXED_NOW },
       ],
     }).compileComponents();
 
@@ -134,6 +135,7 @@ describe('End-to-End Booking Flow Integration (/ -> /book/service -> /book/sched
     const snackBars = await rootLoader.getAllHarnesses(MatSnackBarHarness);
     expect(snackBars.length).toBeGreaterThan(0);
     expect(await snackBars[0].getMessage()).toContain('Booking confirmed for Mon, Dec 21 at 09:00');
+    expect(await (await snackBars[0].host()).hasClass('toast-success')).toBe(true);
 
     // Single GET /appointments refresh on / activation sharing the exact same X-Correlation-Id as POST /appointments
     const postLog = telemetry.find(
@@ -152,6 +154,12 @@ describe('End-to-End Booking Flow Integration (/ -> /book/service -> /book/sched
     const upcomingCards = rootEl().querySelectorAll('[data-testid="upcoming-appointments-list"] article');
     expect(upcomingCards.length).toBe(3);
     expect(rootEl().textContent).toContain('Just Booked');
+
+    // Verify full 4-step UX funnel telemetry was recorded
+    const funnelSteps = telemetry
+      .filter((e) => e.kind === 'metric' && e.name === 'ui_funnel_step_completed')
+      .map((e) => (e.kind === 'metric' ? e.tags?.['step'] : undefined));
+    expect(funnelSteps).toContain('PAGE_3_CONFIRMED');
   }, 15_000);
 
   it(
@@ -225,6 +233,10 @@ describe('End-to-End Booking Flow Integration (/ -> /book/service -> /book/sched
 
     expect(router.url).toBe('/book/schedule');
     expect(rootEl().querySelector('[data-testid="conflict-banner"]')).not.toBeNull();
+    const conflictRootLoader = TestbedHarnessEnvironment.documentRootLoader(harness.fixture);
+    const conflictSnackBars = await conflictRootLoader.getAllHarnesses(MatSnackBarHarness);
+    expect(conflictSnackBars.length).toBeGreaterThan(0);
+    expect(await (await conflictSnackBars[0].host()).hasClass('toast-error')).toBe(true);
     // 09:00 slot is no longer bookable on the refreshed grid
     expect(rootEl().querySelector('[data-testid="slot-2026-12-21-09:00"]')).toBeNull();
 
@@ -258,4 +270,100 @@ describe('End-to-End Booking Flow Integration (/ -> /book/service -> /book/sched
     await harness.navigateByUrl('/book/review');
     expect(router.url).toBe('/book/service');
   });
+
+  it('resets active wizard draft, regenerates Idempotency-Key, and shows empty state when switching demo customer mid-wizard', async () => {
+    await harness.navigateByUrl('/book/service');
+    await settle(150);
+
+    const rootEl = () => harness.routeNativeElement as HTMLElement;
+    rootEl().querySelector<HTMLButtonElement>('[data-testid="vehicle-option-veh_ev_101"]')!.click();
+    await settle(150);
+    rootEl()
+      .querySelector<HTMLButtonElement>('[data-testid="service-option-svc_hv_battery_check"]')!
+      .click();
+    await harness.fixture.whenStable();
+    rootEl().querySelector<HTMLButtonElement>('[data-testid="page1-next-btn"]')!.click();
+    await settle(350);
+    expect(router.url).toBe('/book/schedule');
+
+    const bookingStore = TestBed.inject(BookingStore);
+    const keyBeforeSwitch = bookingStore.idempotencyKey();
+
+    // Simulate top-bar demo switcher selecting Priya Patel (cust_002)
+    bookingStore.switchDemoCustomer('cust_002');
+    await router.navigate(['/']);
+    await settle(200);
+
+    expect(router.url).toBe('/');
+    expect(bookingStore.selectedVehicle()).toBeNull();
+    expect(bookingStore.selectedDealership()).toBeNull();
+    expect(bookingStore.idempotencyKey()).not.toBe(keyBeforeSwitch);
+    expect(rootEl().querySelector('[data-testid="empty-appointments-state"]')).not.toBeNull();
+  }, 15_000);
+
+  it('books in America/New_York timezone consistently across grid, review, toast, and landing card', async () => {
+    await harness.navigateByUrl('/book/service');
+    await settle(150);
+
+    const rootEl = () => harness.routeNativeElement as HTMLElement;
+    // Select Hybrid vehicle (purchasedAtDealershipId: null) + HV Battery Check
+    rootEl()
+      .querySelector<HTMLButtonElement>('[data-testid="vehicle-option-veh_hybrid_103"]')!
+      .click();
+    await settle(150);
+    rootEl()
+      .querySelector<HTMLButtonElement>('[data-testid="service-option-svc_hv_battery_check"]')!
+      .click();
+    await harness.fixture.whenStable();
+    rootEl().querySelector<HTMLButtonElement>('[data-testid="page1-next-btn"]')!.click();
+    await settle(350);
+
+    const loader = TestbedHarnessEnvironment.loader(harness.fixture);
+    const [dealerAuto, bayAuto, techAuto] = await loader.getAllHarnesses(MatAutocompleteHarness);
+
+    // Search & select Keyloop Midtown Manhattan (America/New_York)
+    await dealerAuto.enterText('Manhattan');
+    await settle(320);
+    await dealerAuto.selectOption({ text: /Keyloop Midtown Manhattan/ });
+    await settle(320);
+
+    await bayAuto.focus();
+    await settle(320);
+    await bayAuto.selectOption({ text: /Midtown Express Bay - Floor 1/ });
+    await settle(320);
+
+    await techAuto.focus();
+    await settle(320);
+    await techAuto.selectOption({ text: /Jordan Rivera/ });
+    await settle(200);
+
+    if (!rootEl().querySelector('[data-testid="slot-2026-12-21-09:00"]')) {
+      TestBed.inject(BookingStore).setActiveWeekFrom('2026-12-21');
+      await settle(200);
+    }
+
+    // 09:00 EST slot is open with 1/2 capacity (Samira occupies other stall)
+    const nycSlot = rootEl().querySelector<HTMLButtonElement>('[data-testid="slot-2026-12-21-09:00"]')!;
+    expect(nycSlot).not.toBeNull();
+    nycSlot.click();
+    await harness.fixture.whenStable();
+    rootEl().querySelector<HTMLButtonElement>('[data-testid="page2-review-btn"]')!.click();
+    await settle(100);
+
+    expect(rootEl().textContent).toContain('America/New_York');
+    expect(rootEl().textContent).toContain('09:00 – 10:00');
+
+    rootEl().querySelector<HTMLButtonElement>('[data-testid="confirm-booking-btn"]')!.click();
+    await settle(250);
+
+    expect(router.url).toBe('/');
+    const rootLoader = TestbedHarnessEnvironment.documentRootLoader(harness.fixture);
+    const snackBars = await rootLoader.getAllHarnesses(MatSnackBarHarness);
+    expect(snackBars.length).toBeGreaterThan(0);
+    expect(await snackBars[0].getMessage()).toContain(
+      'Booking confirmed for Mon, Dec 21 at 09:00 (America/New_York)',
+    );
+    expect(rootEl().textContent).toContain('America/New_York');
+    expect(rootEl().textContent).toContain('Keyloop Midtown Manhattan');
+  }, 15_000);
 });

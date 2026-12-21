@@ -40,6 +40,7 @@ import { Dealership, Technician } from '../../../contracts/entities';
 import { SchedulerApiError } from '../../../core/api/scheduler-api-error';
 import { SchedulerApiService } from '../../../core/api/scheduler-api.service';
 import { getCurrentDealershipWeek, getWeekRange } from '../../../core/helpers/date-display.helpers';
+import { ToastService } from '../../../core/notifications/toast.service';
 import { ObservabilityService } from '../../../core/observability/observability.service';
 import { BookingStore } from '../../../core/stores/booking.store';
 import { ReferenceCatalogStore } from '../../../core/stores/reference-catalog.store';
@@ -77,6 +78,7 @@ export class ScheduleSelectionPageComponent implements OnInit {
   protected readonly catalogs = inject(ReferenceCatalogStore);
   protected readonly bookingStore = inject(BookingStore);
   private readonly observability = inject(ObservabilityService);
+  private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -182,6 +184,13 @@ export class ScheduleSelectionPageComponent implements OnInit {
   constructor() {
     this.setupAutocompletes();
     this.setupImperativeControlGating();
+
+    effect(() => {
+      const message = this.availabilityError();
+      if (message) {
+        this.toast.showError(message);
+      }
+    });
   }
 
   ngOnInit(): void {

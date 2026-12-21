@@ -111,4 +111,88 @@ describe('WeeklyScheduleGridComponent', () => {
     el.querySelector<HTMLButtonElement>('[data-testid="week-next-btn"]')!.click();
     expect(weekSpy).toHaveBeenCalledWith('2026-12-28');
   });
+
+  it('renders intersecting multi-stall unknown-user bookings in side-by-side lanes, keeps open cells clickable, and shows No Slots badge', async () => {
+    const intersectingAvailability: AvailabilityResponse = {
+      ...mockAvailability,
+      maxConcurrentVehicles: 3,
+      days: [
+        {
+          date: '2026-12-21',
+          operatingHours: { open: '08:00', close: '12:00' },
+          events: [
+            {
+              id: 'evt_overlap_a',
+              scope: 'SERVICE_BAY',
+              startTime: '2026-12-21T09:00:00.000Z',
+              endTime: '2026-12-21T10:00:00.000Z',
+              blockedUntil: '2026-12-21T10:15:00.000Z',
+              localStartTime: '09:00',
+              localEndTime: '10:00',
+              localBlockedUntil: '10:15',
+              isOwnBooking: false,
+              label: 'Bay Stall Occupied',
+            },
+            {
+              id: 'evt_overlap_b',
+              scope: 'SERVICE_BAY',
+              startTime: '2026-12-21T09:30:00.000Z',
+              endTime: '2026-12-21T10:30:00.000Z',
+              blockedUntil: '2026-12-21T10:45:00.000Z',
+              localStartTime: '09:30',
+              localEndTime: '10:30',
+              localBlockedUntil: '10:45',
+              isOwnBooking: false,
+              label: 'Bay Stall Occupied',
+            },
+          ],
+          slots: [
+            {
+              startTime: '2026-12-21T09:00:00.000Z',
+              endTime: '2026-12-21T10:00:00.000Z',
+              localStartTime: '09:00',
+              localEndTime: '10:00',
+              remainingBayCapacity: 1,
+            },
+          ],
+        },
+        {
+          date: '2026-12-22',
+          operatingHours: { open: '08:00', close: '12:00' },
+          events: [],
+          slots: [],
+          unavailableReason: 'NO_SLOTS_AVAILABLE',
+        },
+      ],
+    };
+
+    const fixture = TestBed.createComponent(WeeklyScheduleGridComponent);
+    fixture.componentRef.setInput('availability', intersectingAvailability);
+    fixture.componentRef.setInput('weekFrom', '2026-12-21');
+    fixture.componentRef.setInput('weekTo', '2026-12-27');
+    await fixture.whenStable();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const laneA = el.querySelector<HTMLElement>('[data-testid="event-evt_overlap_a"]')!;
+    const laneB = el.querySelector<HTMLElement>('[data-testid="event-evt_overlap_b"]')!;
+
+    // Two intersecting events split cleanly into 2 side-by-side 50% lanes
+    expect(laneA.style.left).toBe('0%');
+    expect(laneA.style.width).toBe('50%');
+    expect(laneB.style.left).toBe('50%');
+    expect(laneB.style.width).toBe('50%');
+    expect(laneA.className).toContain('pointer-events-none');
+
+    // Open slot underneath with 1/3 capacity remains clickable
+    const selectedSpy = vi.fn();
+    fixture.componentInstance.slotSelected.subscribe(selectedSpy);
+    const slotBtn = el.querySelector<HTMLButtonElement>('[data-testid="slot-2026-12-21-09:00"]')!;
+    expect(slotBtn.textContent).toContain('1/3');
+    slotBtn.click();
+    expect(selectedSpy).toHaveBeenCalledTimes(1);
+
+    // NO_SLOTS_AVAILABLE open day renders "No Slots" badge
+    const dayHeader = el.querySelector('[data-testid="grid-day-header-2026-12-22"]');
+    expect(dayHeader?.textContent).toContain('No Slots');
+  });
 });

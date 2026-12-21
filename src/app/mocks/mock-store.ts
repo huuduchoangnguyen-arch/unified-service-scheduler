@@ -14,7 +14,7 @@ import { formatAppointmentLocalTimes } from '../scheduling-engine/timezone-utils
 import { createSeedDataset, SeedDataset } from './seed-data';
 
 const STORAGE_KEY = 'uss_mock_store_v1';
-const STORAGE_SCHEMA_VERSION = 1;
+const STORAGE_SCHEMA_VERSION = 3;
 
 export interface PersistedMockPayload {
   readonly version: number;
